@@ -128,6 +128,9 @@ impl App {
     }
 
     fn commit(&mut self, cfg: Config) {
+        if self.svc.snapshot().rev == 0 {
+            return; // no state from the tray process yet; never save an empty config
+        }
         self.pending = Some(cfg.clone());
         self.svc.send(Cmd::SetConfig(Box::new(cfg)));
     }
@@ -496,6 +499,11 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.closing {
+            // Requests that arrive now are left queued for the next window.
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
         for cmd in self.link.take() {
             match cmd {
                 UiCmd::ToggleFlyout(a) => {

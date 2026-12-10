@@ -10,7 +10,7 @@ use std::sync::{Condvar, Mutex};
 /// Tray icon rectangle in physical pixels: x, y, width, height.
 pub type Anchor = (i32, i32, i32, i32);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum UiCmd {
     ToggleFlyout(Option<Anchor>),
     ShowFlyout(Option<Anchor>),

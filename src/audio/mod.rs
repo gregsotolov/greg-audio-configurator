@@ -13,7 +13,7 @@ pub enum Flow {
     Input,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DevState {
     Active,
     Disabled,
@@ -32,7 +32,7 @@ impl DevState {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Device {
     pub id: String,
     /// Full friendly name, e.g. "Speakers (Realtek(R) Audio)".
@@ -53,13 +53,13 @@ impl Device {
 
 /// "Default" sets Windows' console and multimedia roles together, which is what the
 /// Sound settings page calls the default device.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Role {
     Default,
     Communications,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Defaults {
     pub output: Option<String>,
     pub input: Option<String>,

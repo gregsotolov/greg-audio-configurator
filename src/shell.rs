@@ -7,8 +7,8 @@ use crate::service::{Cmd, Service, Snapshot, Source};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -24,17 +24,17 @@ pub enum ShellCmd {
     SuspendHotkeys(bool),
 }
 
-/// Lets the UI send commands to the shell thread.
+/// Lets the UI send commands to the shell thread (directly, or from the window process).
 #[derive(Clone)]
-pub struct ShellLink {
-    tid: u32,
-    tx: Sender<ShellCmd>,
-}
+pub struct ShellLink(Arc<dyn Fn(ShellCmd) + Send + Sync>);
 
 impl ShellLink {
+    pub fn new(f: impl Fn(ShellCmd) + Send + Sync + 'static) -> Self {
+        ShellLink(Arc::new(f))
+    }
+
     pub fn send(&self, cmd: ShellCmd) {
-        let _ = self.tx.send(cmd);
-        wake(self.tid);
+        (self.0)(cmd)
     }
 }
 
@@ -46,7 +46,11 @@ pub struct ShellHandle {
 
 impl ShellHandle {
     pub fn link(&self) -> ShellLink {
-        ShellLink { tid: self.tid, tx: self.tx.clone() }
+        let (tid, tx) = (self.tid, Mutex::new(self.tx.clone()));
+        ShellLink::new(move |cmd| {
+            let _ = tx.lock().unwrap().send(cmd);
+            wake(tid);
+        })
     }
 
     /// Removes the tray icon and ends the thread.

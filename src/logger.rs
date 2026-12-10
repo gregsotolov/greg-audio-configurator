@@ -8,6 +8,7 @@ use std::sync::Mutex;
 const MAX: u64 = 1024 * 1024;
 
 struct FileLogger {
+    prefix: &'static str,
     path: PathBuf,
     file: Mutex<Option<File>>,
 }
@@ -30,7 +31,7 @@ impl log::Log for FileLogger {
             *guard = OpenOptions::new().create(true).append(true).open(&self.path).ok();
         }
         if let Some(f) = guard.as_mut() {
-            let _ = writeln!(f, "{} {:<5} {}", timestamp(), r.level(), r.args());
+            let _ = writeln!(f, "{} {:<5} {}{}", timestamp(), r.level(), self.prefix, r.args());
         }
     }
 
@@ -49,9 +50,9 @@ fn timestamp() -> String {
     )
 }
 
-pub fn init(dir: &std::path::Path) {
+pub fn init(dir: &std::path::Path, prefix: &'static str) {
     let _ = std::fs::create_dir_all(dir);
-    let logger = FileLogger { path: dir.join("log.txt"), file: Mutex::new(None) };
+    let logger = FileLogger { prefix, path: dir.join("log.txt"), file: Mutex::new(None) };
     if log::set_boxed_logger(Box::new(logger)).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     }

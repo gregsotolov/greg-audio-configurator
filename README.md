@@ -32,13 +32,15 @@ Measured on Windows 11 with 35 audio endpoints, release build:
 | Launch to tray icon | about 60 ms |
 | Applying a preset | 1 to 40 ms (roles that are already set are skipped) |
 | Memory in the tray | about 3 MB private (15 MB working set) |
+| Memory with the window open | about 70 to 80 MB extra, mostly the graphics driver, freed when it closes |
 | CPU while idle | 0 (no polling; everything is event driven) |
 | Exe size | about 5.6 MB |
 
-The window is created only when you open it, and released 90 seconds after you close
-it. That keeps the graphics driver, which can take 80 MB or more, out of memory while
-the app sits in the tray. Opening the window when it was released takes about a quarter
-of a second; reopening within 90 seconds is instant.
+The window runs in a second copy of the exe that is started when you open it and exits
+90 seconds after you close it. Graphics drivers keep their memory (80 MB or more on
+NVIDIA) for as long as a process lives once it has drawn a window, so this is what keeps
+the tray app at a few megabytes. Opening the window from cold takes about 0.3 seconds;
+reopening it within 90 seconds is instant.
 
 ## Install
 
@@ -109,8 +111,10 @@ for the preset engine, rules, config and hotkey parsing.
   settings use. It is undocumented but has been stable since Windows 7, and tools such as
   SoundSwitch and EarTrumpet rely on it. It lives in a single file,
   `src/audio/policy_config.rs`.
-- Three threads: an audio service that owns all COM objects and the config, a shell
-  thread for the tray icon and hotkeys, and the UI. Switching never waits on the window.
+- The tray process has an audio service thread that owns all COM objects and the config,
+  and a shell thread for the tray icon and hotkeys. Switching never waits on the window.
+- The window process (`--ui-host`, started by the tray process) receives state snapshots
+  on stdin and sends commands back on stdout as JSON lines (`src/ipc.rs`).
 
 The original build plan is in [`docs/plan.html`](docs/plan.html).
 

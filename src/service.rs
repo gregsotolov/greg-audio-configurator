@@ -37,7 +37,7 @@ pub enum Cmd {
     Shutdown,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Snapshot {
     pub devices: Vec<Device>,
     pub defaults: Defaults,
@@ -81,7 +81,7 @@ impl Shared {
         self.listeners.lock().unwrap().push(Box::new(f));
     }
 
-    fn publish(&self, s: Snapshot) {
+    pub fn publish(&self, s: Snapshot) {
         *self.snap.write().unwrap() = Arc::new(s);
         self.notify();
     }
@@ -106,6 +106,11 @@ impl Service {
 
     pub fn snapshot(&self) -> Arc<Snapshot> {
         self.shared.snapshot()
+    }
+
+    /// A service handle whose commands go elsewhere (the window process).
+    pub fn remote(tx: Sender<Cmd>, shared: Arc<Shared>) -> Service {
+        Service { tx, shared }
     }
 
     /// Starts the service and waits (up to 3 s) for the first device snapshot.

@@ -61,7 +61,7 @@ fn role_of(kind: SlotKind) -> Role {
     if kind.is_comm() { Role::Communications } else { Role::Default }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ApplyReport {
     pub preset_id: String,
     pub preset_name: String,

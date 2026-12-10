@@ -4,19 +4,19 @@
 use crate::config::WinRect;
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmExtendFrameIntoClientArea,
-    DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
     MonitorFromPoint, MonitorFromRect,
 };
-use windows::Win32::UI::Controls::MARGINS;
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic,
-    IsWindowVisible, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    BringWindowToTop, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
+    HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 /// The window handle as a plain integer so it can be shared between threads.
@@ -121,7 +121,28 @@ pub fn show(hwnd: Hwnd, r: WinRect, topmost: bool, tool: bool) {
         let after = if topmost { HWND_TOPMOST } else { HWND_NOTOPMOST };
         let _ = SetWindowPos(h, Some(after), r.x, r.y, r.w, r.h, SWP_NOACTIVATE | SWP_FRAMECHANGED);
         let _ = ShowWindow(h, if IsIconic(h).as_bool() { SW_RESTORE } else { SW_SHOW });
-        let _ = SetForegroundWindow(h);
+    }
+    bring_to_front(hwnd);
+}
+
+/// SetForegroundWindow, with the usual fallback of briefly sharing input state with the
+/// current foreground window when Windows refuses (e.g. when started from a shortcut
+/// while another app has focus).
+pub fn bring_to_front(hwnd: Hwnd) {
+    let h = hwnd.get();
+    unsafe {
+        if SetForegroundWindow(h).as_bool() && GetForegroundWindow() == h {
+            return;
+        }
+        let fg = GetForegroundWindow();
+        let fg_thread = GetWindowThreadProcessId(fg, None);
+        let me = GetCurrentThreadId();
+        if fg_thread != 0 && fg_thread != me {
+            let _ = AttachThreadInput(me, fg_thread, true);
+            let _ = BringWindowToTop(h);
+            let _ = SetForegroundWindow(h);
+            let _ = AttachThreadInput(me, fg_thread, false);
+        }
     }
 }
 
@@ -141,7 +162,7 @@ pub fn rect(hwnd: Hwnd) -> Option<WinRect> {
     Some(WinRect { x: rc.left, y: rc.top, w: rc.right - rc.left, h: rc.bottom - rc.top })
 }
 
-/// Windows 11 rounded corners, the system border colour and a drop shadow.
+/// Windows 11 rounded corners and the system border colour.
 pub fn style(hwnd: Hwnd) {
     let h = hwnd.get();
     unsafe {
@@ -159,8 +180,6 @@ pub fn style(hwnd: Hwnd) {
             &color as *const _ as *const _,
             std::mem::size_of::<COLORREF>() as u32,
         );
-        let margins = MARGINS { cxLeftWidth: 1, cxRightWidth: 1, cyTopHeight: 1, cyBottomHeight: 1 };
-        let _ = DwmExtendFrameIntoClientArea(h, &margins);
     }
 }
 

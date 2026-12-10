@@ -7,6 +7,7 @@ mod audio;
 mod config;
 mod engine;
 mod hotkey;
+mod ipc;
 mod link;
 mod logger;
 mod platform;
@@ -129,6 +130,10 @@ fn main() {
         list_devices();
         return;
     }
+    if std::env::args().any(|a| a == "--ui-host") {
+        run_window_process();
+        return;
+    }
 
     let Some(_instance) = platform::instance::acquire() else {
         if !platform::instance::send(&forward_message(&args)) {
@@ -138,7 +143,7 @@ fn main() {
     };
 
     let dir = config::config_dir();
-    logger::init(&dir);
+    logger::init(&dir, "");
     log::info!("starting {} from {:?}", env!("CARGO_PKG_VERSION"), std::env::current_exe().ok());
     std::panic::set_hook(Box::new(|info| {
         log::error!("crash: {info}");
@@ -196,39 +201,55 @@ fn main() {
         link.send(UiCmd::ShowFull);
     }
 
-    // The window exists only while needed: wait for a request, run the window until it
-    // has been hidden for a while (or Quit), then wait again.
-    let shell_link = shell.link();
-    while !link.quitting() {
+    // The tray process dispatches window requests to a window process started on demand.
+    let host = ipc::UiHost::new(svc.clone(), shell.link(), link.clone());
+    loop {
         link.wait();
         if link.quitting() {
             break;
         }
-        let t = Instant::now();
-        let (svc2, link2, shell2) = (svc.clone(), link.clone(), shell_link.clone());
-        let result = eframe::run_native(
-            "Greg Audio Configurator",
-            native_options(),
-            Box::new(move |cc| {
-                log::info!("window created in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
-                Ok(Box::new(ui::App::new(cc, svc2, link2, shell2)))
-            }),
-        );
-        link.set_ctx(None);
-        if let Err(e) = result {
-            log::error!("window failed: {e}");
-            platform::error_box(&format!("The window could not be created.\n\n{e}"));
-            break;
+        for cmd in link.take() {
+            host.send(cmd);
         }
     }
 
     log::info!("quitting");
+    host.quit();
     svc.send(Cmd::Shutdown);
     shell.quit();
     let _ = service_thread.join();
     log::logger().flush();
 }
 
+/// `--ui-host`: the window, started by the tray process and talking to it over stdin and
+/// stdout. Exits once the window has been hidden for a while, or when the tray quits.
+fn run_window_process() {
+    let started = Instant::now();
+    logger::init(&config::config_dir(), "[window] ");
+    std::panic::set_hook(Box::new(|info| {
+        log::error!("crash: {info}");
+        log::logger().flush();
+    }));
+    let link = Arc::new(UiLink::default());
+    let (svc, shell, out) = ipc::remote_service(link.clone());
+    let ui_link = link.clone();
+    let result = eframe::run_native(
+        "Greg Audio Configurator",
+        native_options(),
+        Box::new(move |cc| {
+            log::info!("window ready {:.0} ms after process start", started.elapsed().as_secs_f64() * 1000.0);
+            Ok(Box::new(ui::App::new(cc, svc, ui_link, shell)))
+        }),
+    );
+    if let Err(e) = result {
+        log::error!("window failed: {e}");
+    }
+    let leftover: Vec<UiCmd> = link.take().into_iter().filter(|c| !matches!(c, UiCmd::Quit)).collect();
+    let _ = out.send(ipc::FromUi::Closed(leftover));
+    // Give the writer thread a moment to deliver the last message.
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    log::logger().flush();
+}
 fn native_options() -> eframe::NativeOptions {
     let rgba = art::render_icon(64, None);
     eframe::NativeOptions {

@@ -1,6 +1,6 @@
 [package]
 name = "greg-audio-configurator"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Switch Windows default audio devices with presets, hotkeys and a tray icon"
 license = "MIT"
@@ -52,6 +52,8 @@ features = [
     "Win32_UI_Controls_Dialogs",
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
+    "Win32_System_Recovery",
+    "Win32_Storage_EnhancedStorage",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Dwm",

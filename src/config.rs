@@ -249,6 +249,8 @@ pub struct WinRect {
 #[serde(default)]
 pub struct Settings {
     pub autostart: bool,
+    /// Keep a Start menu shortcut so the app can be found by searching.
+    pub start_menu: bool,
     pub toast: bool,
     pub sound_cue: bool,
     pub next_hotkey: Option<String>,
@@ -265,6 +267,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             autostart: true,
+            start_menu: true,
             toast: true,
             sound_cue: true,
             next_hotkey: Some("Ctrl+Alt+0".into()),

@@ -45,10 +45,24 @@ reopening it within 90 seconds is instant.
 ## Install
 
 1. Build it (below) or download `GregAudioConfigurator.exe` from the Releases page.
-2. Put it anywhere, for example `%LOCALAPPDATA%\Programs\GregAudioConfigurator\`, and run it.
-3. On first run it creates a **Current setup** preset from the devices you're using now,
-   and sets itself to start with Windows. You can turn that off in Settings or in the tray
-   menu.
+2. Run `.\scripts\install.ps1` (or `.\scripts\install.ps1 -Source path\to\GregAudioConfigurator.exe`
+   for a download). It copies the exe to `%LOCALAPPDATA%\Programs\GregAudioConfigurator\`
+   and starts it in the tray. You can also put the exe anywhere and run it yourself.
+3. On first run it creates a **Current setup** preset from the devices you're using now.
+
+From then on it stays available:
+
+- **Start menu:** it adds a *Greg Audio Configurator* shortcut, so searching "greg audio"
+  finds it. If you move the exe, the shortcut follows the next time it runs.
+- **Starts with Windows**, straight into the tray.
+- **Tray icon on the taskbar:** Windows 11 hides new tray icons behind the ^ arrow; the app
+  pins its own icon once. If you hide it again in Settings, Personalization, Taskbar, it
+  stays hidden.
+- **Restarts after a crash:** Windows relaunches it if it ever crashes or hangs.
+- Closing the window only hides it. The app ends only when you choose **Quit** in the tray
+  menu.
+
+Each of the first two can be turned off in Settings.
 
 Windows SmartScreen may warn about an unsigned app the first time. Choose **More info**,
 then **Run anyway**.
@@ -86,8 +100,8 @@ desktop shortcuts or a Stream Deck. `--list` prints every audio device and its i
 next to a backup (`config.json.bak`) and a log (`log.txt`). For a fully portable setup,
 put a `config.json` next to the exe; the app then uses that folder instead.
 
-To remove the app completely: untick **Start with Windows**, quit, delete the exe and the
-`%APPDATA%\GregAudioConfigurator` folder.
+To remove the app completely: untick **Start with Windows** and **Show in the Start menu**,
+quit, then delete the exe and the `%APPDATA%\GregAudioConfigurator` folder.
 
 ## Build
 

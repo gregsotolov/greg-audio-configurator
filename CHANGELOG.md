@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- Adds a Start menu shortcut so the app can be found by searching (Settings: Show in the
+  Start menu).
+- Pins the tray icon to the taskbar once, instead of leaving it in the overflow menu.
+- Windows restarts the app if it crashes or hangs.
+- `scripts\install.ps1` installs or updates it in `%LOCALAPPDATA%\Programs` and starts it.
+
 ## 0.1.0
 
 First release.

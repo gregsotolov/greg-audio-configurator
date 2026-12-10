@@ -17,6 +17,7 @@ impl App {
         widgets::card(ui, p, |ui| {
             widgets::section_title(ui, "General");
             ui.checkbox(&mut cfg.settings.autostart, "Start with Windows (in the tray, without opening a window)");
+            ui.checkbox(&mut cfg.settings.start_menu, "Show in the Start menu, so you can search for it");
             if cfg.settings.autostart && platform::autostart::disabled_in_task_manager() {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(icon::WARNING).color(p.danger));

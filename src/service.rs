@@ -212,6 +212,8 @@ fn run(rx: Receiver<Cmd>, tx: Sender<Cmd>, shared: Arc<Shared>, loaded: config::
     st.recompute_active();
     st.publish();
     let _ = ready.send(());
+    // Create or refresh the Start menu shortcut (the exe may have moved).
+    platform::shortcut::set(st.config.settings.start_menu);
 
     if let Some(id) = st.config.settings.startup_preset.clone() {
         st.apply(&id, Source::Startup);
@@ -289,6 +291,9 @@ impl State {
                 }
                 if cfg.settings.autostart != self.config.settings.autostart {
                     platform::autostart::set(cfg.settings.autostart);
+                }
+                if cfg.settings.start_menu != self.config.settings.start_menu {
+                    platform::shortcut::set(cfg.settings.start_menu);
                 }
                 self.config = Arc::new(*cfg);
                 self.config_rev += 1;

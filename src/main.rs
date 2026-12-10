@@ -145,11 +145,13 @@ fn main() {
     let dir = config::config_dir();
     logger::init(&dir, "");
     log::info!("starting {} from {:?}", env!("CARGO_PKG_VERSION"), std::env::current_exe().ok());
+    // No message box on a crash: Windows restarts the app (see keepalive), and a box
+    // would hold the dead process open until someone clicked it.
     std::panic::set_hook(Box::new(|info| {
         log::error!("crash: {info}");
         log::logger().flush();
-        platform::error_box(&format!("Greg Audio Configurator hit a problem and has to close.\n\n{info}"));
     }));
+    platform::keepalive::register_restart();
 
     let loaded = config::load();
     if let Some(w) = &loaded.warning {
@@ -168,6 +170,7 @@ fn main() {
     let link = Arc::new(UiLink::default());
     let shell = shell::spawn(svc.clone(), link.clone());
     log::info!("tray up in {:.0} ms", started.elapsed().as_secs_f64() * 1000.0);
+    platform::keepalive::pin_tray_icon_soon();
 
     {
         let (svc, link) = (svc.clone(), link.clone());

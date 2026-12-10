@@ -2,6 +2,8 @@
 
 pub mod autostart;
 pub mod instance;
+pub mod keepalive;
+pub mod shortcut;
 pub mod sound;
 pub mod toast;
 pub mod window;
@@ -9,8 +11,8 @@ pub mod window;
 use windows::Win32::Foundation::{ERROR_SUCCESS, HWND};
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::System::Registry::{
-    HKEY, REG_BINARY, REG_SZ, REG_VALUE_TYPE, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW,
-    RegGetValueW, RegSetKeyValueW,
+    HKEY, KEY_READ, REG_BINARY, REG_DWORD, REG_SZ, REG_VALUE_TYPE, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegCloseKey, RegDeleteKeyValueW, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
 };
 use windows::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST,
@@ -32,6 +34,35 @@ pub mod reg {
             RegSetKeyValueW(root, &sub, &name, REG_SZ.0, Some(data.as_ptr() as *const _), (data.len() * 2) as u32)
                 == ERROR_SUCCESS
         }
+    }
+
+    pub fn set_dword(root: HKEY, sub: &str, name: &str, value: u32) -> bool {
+        let (sub, name) = (HSTRING::from(sub), HSTRING::from(name));
+        let bytes = value.to_le_bytes();
+        unsafe { RegSetKeyValueW(root, &sub, &name, REG_DWORD.0, Some(bytes.as_ptr() as *const _), 4) == ERROR_SUCCESS }
+    }
+
+    /// Names of the subkeys of a key.
+    pub fn subkeys(root: HKEY, sub: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut key = HKEY::default();
+        unsafe {
+            if RegOpenKeyExW(root, &HSTRING::from(sub), None, KEY_READ, &mut key) != ERROR_SUCCESS {
+                return out;
+            }
+            for i in 0.. {
+                let mut buf = [0u16; 256];
+                let mut len = buf.len() as u32;
+                if RegEnumKeyExW(key, i, Some(windows::core::PWSTR(buf.as_mut_ptr())), &mut len, None, None, None, None)
+                    != ERROR_SUCCESS
+                {
+                    break;
+                }
+                out.push(String::from_utf16_lossy(&buf[..len as usize]));
+            }
+            let _ = RegCloseKey(key);
+        }
+        out
     }
 
     pub fn set_binary(root: HKEY, sub: &str, name: &str, value: &[u8]) -> bool {

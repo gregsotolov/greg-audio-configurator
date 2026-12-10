@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greg Audio Configurator plan</title>
+<meta name="claude:search" content="A build plan for Greg Audio Configurator, a lightweight Windows 11 tray app written in Rust that switches default audio input and output devices with presets, hotkeys and auto-switch rules. It shows a mock-up of the tray flyout and main window, an architecture diagram, a technical breakdown of Windows Core Audio APIs and crates, and a detailed 15-step implementation plan with risks and open decisions. Reads like an engineering design document or project proposal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering design document to approve, calm and exact
+   IDEA the Windows 11 taskbar flyout itself, opened above a real tray, with the build spec beside it
+   PICTURE mock-up of the preset flyout rising from the taskbar; architecture lanes further down
+   COLOUR white / near-black ink, one yellow slab for the targets, preset colours only inside the mock-ups
+   TYPE Manrope 800 titles, Manrope 400-600 text
+   LAYOUT laptop: spec left, flyout right on a full-width taskbar strip; phone: title, flyout, spec */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--sl:light-dark(#56616d,#9ba7b3);--line:light-dark(#e2e6ea,#2a323a);--pan:light-dark(#f4f6f8,#171d23);--fly:light-dark(#f9fafb,#1f262d);--bar:light-dark(#e9edf1,#0b0f13);--yel:#ffd84a;--acc:light-dark(#1d5fd6,#6fa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,4.6vw,52px)}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:14px}
+h3{font-size:19px;letter-spacing:-.01em}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:18px;color:var(--sl);max-width:56ch;margin-top:14px}
+.muted{color:var(--sl)}
+.small{font-size:13px;color:var(--sl)}
+code,kbd{font-family:"Cascadia Code",Consolas,monospace;font-size:.88em;overflow-wrap:anywhere}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--pan);white-space:nowrap}
+pre{overflow-x:auto;background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13.5px;line-height:1.5;margin:0}
+a{color:var(--acc)}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:end}
+.ask{margin-top:22px;border-left:3px solid var(--ink);padding-left:14px;font-weight:600;max-width:52ch}
+.slab{background:var(--yel);color:#101418;border-radius:12px;padding:18px 20px;margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:14px 18px}
+.slab b{display:block;font-size:clamp(26px,3vw,34px);font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+.slab span{font-size:13px;font-weight:600}
+.stage{display:flex;flex-direction:column;align-items:flex-end}
+.fly{width:min(100%,370px);background:var(--fly);border:1px solid var(--line);border-radius:12px 12px 8px 8px;padding:16px;margin-right:clamp(0px,4vw,60px)}
+.fh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:12px}
+.fh b{font-size:15px}.fh small{font-size:13px;color:var(--sl);white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:9px;padding:10px 10px 9px;background:var(--bg);display:grid;grid-template-columns:auto 1fr;gap:2px 9px;align-items:center}
+.tile i{width:12px;height:12px;border-radius:50%;grid-row:span 2}
+.tile b{font-size:14.5px}.tile small{font-size:12.5px;color:var(--sl);white-space:nowrap}
+.tile.on{border:2px solid var(--c);padding:9px 9px 8px;background:color-mix(in srgb,var(--c) 10%,var(--bg))}
+.dev{margin-top:14px}
+.dev label{display:flex;justify-content:space-between;font-size:13px;color:var(--sl)}
+.sel{border:1px solid var(--line);border-radius:7px;padding:6px 10px;font-size:14px;background:var(--bg);margin:4px 0 8px;display:flex;justify-content:space-between}
+.track{height:4px;border-radius:2px;background:var(--line);position:relative}
+.track span{position:absolute;inset:0 auto 0 0;background:var(--acc);border-radius:2px}
+.track span::after{content:"";position:absolute;right:-8px;top:-6px;width:16px;height:16px;border-radius:50%;background:var(--bg);border:4px solid var(--acc)}
+.ff{display:flex;justify-content:space-between;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:13.5px;font-weight:600}
+.task{width:100%;margin-top:14px;height:48px;background:var(--bar);border-radius:10px;display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 16px;font-size:12.5px;color:var(--sl)}
+.task .ico{width:22px;height:22px;border-radius:6px;background:var(--ink);position:relative;display:grid;place-items:center}
+.task .ico svg{width:14px;height:14px;fill:var(--bg)}
+.task .ico::after{content:"";position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;border-radius:50%;background:#1f9d6b;border:2px solid var(--bar)}
+.task .me{outline:2px solid var(--acc);outline-offset:4px;border-radius:6px}
+.dot{width:14px;height:14px;border-radius:4px;background:var(--sl);opacity:.45}
+nav.scroll{position:sticky;top:0;z-index:5;background:var(--bg);border-block:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:6px max(5vw,16px)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:8px 12px;border-radius:8px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--pan)}
+@media(max-width:899px){nav.scroll{position:static}}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--sl);font-weight:700;background:var(--pan)}
+tr:last-child td{border-bottom:0}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.pick td{background:color-mix(in srgb,var(--yel) 22%,var(--bg))}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+.alt{background:var(--pan)}
+.win{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
+.wt{display:flex;justify-content:space-between;padding:8px 14px;font-size:13px;color:var(--sl);border-bottom:1px solid var(--line)}
+.wb{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1.25fr);min-height:330px}
+.wn{border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.wn span{padding:7px 10px;border-radius:7px}.wn .on{background:var(--pan);font-weight:700}
+.wl{padding:12px;display:flex;flex-direction:column;gap:8px;border-right:1px solid var(--line)}
+.we{padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.slot{border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+.slot b{display:block;font-size:13px;color:var(--sl);font-weight:600}
+.slot ol{margin:4px 0 0;padding-left:20px}
+.slot .gone{color:var(--sl);text-decoration:line-through}
+.arch{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1.15fr) 110px minmax(0,1fr);align-items:stretch;gap:0}
+.lane{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--bg)}
+.lane.core{border:2px solid var(--ink)}
+.lane h3{margin-bottom:6px}
+.lane ul{margin:8px 0 0;padding-left:18px;font-size:14.5px}
+.flow{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:0 8px;font-size:13px;font-weight:600;text-align:center;color:var(--sl)}
+.flow span{border-top:2px solid var(--sl);padding-top:4px;position:relative}
+.flow .r::after{content:"";position:absolute;right:-2px;top:-7px;border:6px solid transparent;border-left-color:var(--sl);border-right:0}
+.flow .l::after{content:"";position:absolute;left:-2px;top:-7px;border:6px solid transparent;border-right-color:var(--sl);border-left:0}
+.os{grid-column:1/-1;margin-top:18px;border-radius:12px;background:var(--ink);color:var(--bg);padding:14px 18px;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px}
+.os b{width:100%}
+.steps{counter-reset:s -1;display:grid;gap:16px}
+.step{border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:grid;grid-template-columns:56px minmax(0,1fr);gap:4px 16px}
+.step::before{counter-increment:s;content:counter(s);grid-row:span 3;font-size:34px;font-weight:800;line-height:1;letter-spacing:-.03em}
+.step ul{margin:8px 0 0;padding-left:18px}
+.step li{margin-bottom:4px}
+.done{margin-top:10px;font-size:14.5px;border-top:1px dashed var(--line);padding-top:8px}
+.done b{font-weight:700}
+.cp{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:12px}
+button{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{background:var(--pan)}button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ol{display:grid;gap:12px;counter-reset:q;padding:0;list-style:none}
+.ol li{border:1px solid var(--line);border-radius:10px;padding:14px 16px 14px 52px;position:relative;background:var(--bg)}
+.ol li::before{counter-increment:q;content:counter(q);position:absolute;left:16px;top:12px;width:24px;height:24px;border-radius:50%;background:var(--yel);color:#101418;font-weight:800;font-size:13px;display:grid;place-items:center}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.stage{align-items:stretch}.fly{margin:0 auto}.wb{grid-template-columns:120px minmax(0,1fr)}.we{grid-column:1/-1;border-top:1px solid var(--line)}.wl{border-right:0}
+.arch{grid-template-columns:minmax(0,1fr)}.flow{flex-direction:row;justify-content:center;padding:10px 0}.flow span{border:0;padding:0}.flow .r::after,.flow .l::after{display:none}.flow .r::before{content:"↓ "}.flow .l::before{content:"↑ "}}
+@media(max-width:600px){.hero{display:flex;flex-direction:column}.hero>.stage{order:1}.hero>.spec{order:2}.hero>.ttl{order:0}.wb{grid-template-columns:minmax(0,1fr)}.wn{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.wn span{flex:none}
+table{font-size:13px}th,td{padding:8px 8px}.stack thead{display:none}.stack tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 10px;display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px}.stack td::before{content:attr(data-l);color:var(--sl);font-weight:600}.step{grid-template-columns:minmax(0,1fr)}.step::before{grid-row:auto;font-size:28px}}
+@media(prefers-reduced-motion:no-preference){.fly{animation:rise .5s ease-out both}@keyframes rise{from{transform:translateY(14px);opacity:0}}}
+</style>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap hero">
+  <div class="ttl">
+    <h1>Greg Audio Configurator: build plan</h1>
+    <p class="lede">A single small Rust program that lives in the taskbar and switches your default speakers, microphone and communication devices in one click, one hotkey, or automatically when you plug something in.</p>
+    <p class="ask">Your approval needed: no code gets written until you approve this plan. Read the five open decisions at the end, then reply "approved" with your choices.</p>
+  </div>
+  <div class="stage">
+    <div class="fly" aria-label="Mock-up of the tray flyout">
+      <div class="fh"><b>Greg Audio Configurator</b><small>Active: Gaming</small></div>
+      <div class="tiles">
+        <div class="tile on" style="--c:#1f9d6b"><i style="background:#1f9d6b"></i><b>Gaming</b><small><kbd>Ctrl+Alt+1</kbd></small></div>
+        <div class="tile"><i style="background:#2f6fdf"></i><b>Meetings</b><small><kbd>Ctrl+Alt+2</kbd></small></div>
+        <div class="tile"><i style="background:#f08a24"></i><b>Music</b><small><kbd>Ctrl+Alt+3</kbd></small></div>
+        <div class="tile"><i style="background:#e0533d"></i><b>TV / HDMI</b><small><kbd>Ctrl+Alt+4</kbd></small></div>
+      </div>
+      <div class="dev">
+        <label><span>Output</span><span>40%</span></label>
+        <div class="sel"><span>Headset (USB Wireless)</span><span>▾</span></div>
+        <div class="track"><span style="width:40%"></span></div>
+      </div>
+      <div class="dev" style="margin-top:20px">
+        <label><span>Input</span><span>75%</span></label>
+        <div class="sel"><span>Desk Microphone</span><span>▾</span></div>
+        <div class="track"><span style="width:75%"></span></div>
+      </div>
+      <div class="ff"><span>Open configurator</span><span class="muted">Settings</span></div>
+    </div>
+    <div class="task" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="me"><span class="ico"><svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10L5 10H2z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor"/></svg></span></span><span>ENG</span><span>14:32</span></div>
+    <p class="small" style="margin-top:8px">Mock-up with sample presets and device names. Left-click the tray icon to open this; the green badge shows the active preset.</p>
+  </div>
+  <div class="spec">
+    <div class="slab">
+      <div><b>&lt; 50 ms</b><span>to apply a preset</span></div>
+      <div><b>&lt; 150 ms</b><span>launch to tray icon</span></div>
+      <div><b>~ 5 MB</b><span>single portable .exe</span></div>
+      <div><b>0%</b><span>CPU when idle, no polling</span></div>
+    </div>
+    <p class="small" style="margin-top:8px">Targets, measured in step 13. Idle memory target: under 40 MB with the window hidden.</p>
+  </div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#decisions">Your answers</a><a href="#language">Language</a><a href="#ui">Interface</a><a href="#architecture">Architecture</a><a href="#tech">Technical breakdown</a><a href="#steps">Implementation steps</a><a href="#repo">Repository</a><a href="#risks">Risks</a><a href="#open">Open decisions</a>
+</nav>
+
+<section class="band" id="decisions"><div class="wrap">
+<h2>Your 12 answers, turned into requirements</h2>
+<p class="muted">Everything below is built from these. If any row is wrong, say so before approving.</p>
+<div class="tw"><table class="stack">
+<thead><tr><th>Question</th><th>Your answer</th><th>What it means in the build</th></tr></thead>
+<tbody>
+<tr><td>Tech stack</td><td>Rust + egui</td><td>Native Rust exe; <code>eframe</code>/<code>egui</code> window; Windows APIs through Microsoft's <code>windows</code> crate.</td></tr>
+<tr><td>What a preset stores</td><td>Default output, default input, communications devices, volume levels</td><td>Four device slots per preset (output, input, comms output, comms input) plus optional volume and mute per slot.</td></tr>
+<tr><td>How to switch</td><td>Tray left-click, global hotkeys, big buttons in the window, tray cycling</td><td>Left-click flyout with preset tiles; a hotkey per preset plus next/previous; tiles in the main window; middle-click or double-click the tray icon to cycle.</td></tr>
+<tr><td>Autostart</td><td>Optional, on by default</td><td>First launch registers itself to start minimized at sign-in; one checkbox turns it off.</td></tr>
+<tr><td>GitHub</td><td>Personal account gregsotolov, public</td><td>Repo <code>gregsotolov/greg-audio-configurator</code>. Your gh CLI is currently signed in as ultimate-greg, so step 0 adds gregsotolov.</td></tr>
+<tr><td>License</td><td>MIT</td><td><code>LICENSE</code> file, MIT, copyright 2026 gregsotolov.</td></tr>
+<tr><td>Device missing</td><td>Use a fallback device</td><td>Each slot holds an ordered list (for example Headset, then Speakers); the first connected one wins.</td></tr>
+<tr><td>Confirmation</td><td>Toast, tray icon/tooltip, sound cue</td><td>One replaceable toast per switch, a coloured badge and tooltip on the tray icon, and a short chime played on the new output.</td></tr>
+<tr><td>Per-app routing</td><td>Not now, maybe later</td><td>Not built in v1. The config format reserves room so it can be added without breaking saved presets.</td></tr>
+<tr><td>Theme</td><td>Follow Windows</td><td>Light or dark follows Windows, including when you change it while the app is running.</td></tr>
+<tr><td>Distribution</td><td>Portable .exe</td><td>One exe, no installer. Settings in <code>%APPDATA%\GregAudioConfigurator</code>, or next to the exe if you want it fully portable.</td></tr>
+<tr><td>Window behaviour</td><td>Close to tray, live device list, volume sliders, auto-apply rules</td><td>X hides to tray; a Devices page updates as you plug things in; sliders in flyout and window; rules such as "headset connected → Gaming".</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band alt" id="language"><div class="wrap">
+<h2>Rust with egui is the right fit</h2>
+<div class="two">
+<div>
+<p>The app has to sit in the background all day, react instantly, and call Windows' COM audio interfaces directly. Rust compiles to one native exe with no runtime to install, starts in milliseconds and uses no CPU while idle. Microsoft maintains the <code>windows</code> crate, which exposes every Core Audio interface we need.</p>
+<p><b>egui</b> is an immediate-mode GUI: the whole window is a few hundred lines of plain Rust, it follows the Windows theme, and it only redraws when something changes. It doesn't look exactly like WinUI 3, but it can be styled to sit comfortably on Windows 11 (rounded corners, Segoe UI Variable, system accent colour).</p>
+<p>A raw Win32 interface would be even smaller (about 1 MB, under 10 MB of RAM) but triples the UI work, and Win32 controls handle dark mode poorly. We can revisit it if egui misses the memory target.</p>
+</div>
+<div class="tw"><table>
+<thead><tr><th>Option</th><th>Exe</th><th>Idle RAM</th><th>Start</th></tr></thead>
+<tbody>
+<tr class="pick"><td><b>Rust + egui</b> (chosen)</td><td class="n">~5 MB</td><td class="n">25–40 MB</td><td class="n">&lt;150 ms</td></tr>
+<tr><td>Rust + raw Win32</td><td class="n">~1 MB</td><td class="n">5–10 MB</td><td class="n">&lt;50 ms</td></tr>
+<tr><td>Rust + Slint</td><td class="n">~6 MB</td><td class="n">25–45 MB</td><td class="n">&lt;200 ms</td></tr>
+<tr><td>Rust + Tauri</td><td class="n">~8 MB</td><td class="n">60–120 MB</td><td class="n">~500 ms</td></tr>
+<tr><td>C# + WPF/WinUI 3</td><td class="n">.NET or ~70 MB</td><td class="n">60–120 MB</td><td class="n">0.5–1.5 s</td></tr>
+<tr><td>C++ + Win32</td><td class="n">~1 MB</td><td class="n">5–10 MB</td><td class="n">&lt;50 ms</td></tr>
+</tbody></table></div>
+</div>
+<p class="small" style="margin-top:10px">Figures are typical for small tray apps of this kind, not measurements of this one. Python and AutoHotkey were ruled out: they need a runtime or are slow to start and awkward with COM.</p>
+</div></section>
+
+<section class="band" id="ui"><div class="wrap">
+<h2>Three ways to switch, each one click or one key</h2>
+<div class="two">
+<div>
+<h3 style="margin-bottom:10px">Tray icon</h3>
+<div class="tw"><table class="stack">
+<thead><tr><th>Action</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Left-click</td><td>Flyout above the icon (shown at the top of this page): preset tiles, output and input pickers, volume sliders. Closes when you click away or press Esc.</td></tr>
+<tr><td>Right-click</td><td>Native menu: every preset (✓ on the active one), Open configurator, Start with Windows ✓, Quit.</td></tr>
+<tr><td>Middle-click or double-click</td><td>Jump to the next preset in the cycle.</td></tr>
+<tr><td>Hover</td><td>Tooltip: "Greg Audio Configurator · Gaming".</td></tr>
+</tbody></table></div>
+<h3 style="margin:22px 0 10px">Hotkeys (work from any app, including games)</h3>
+<p>Each preset can have its own hotkey, recorded by pressing it in the editor. Two more go to <b>next preset</b> and <b>previous preset</b>. If another program already owns a combination, the Settings page says so.</p>
+<h3 style="margin:22px 0 10px">Main window</h3>
+<p>Four pages: <b>Presets</b> (big tiles plus the editor), <b>Devices</b> (live list with Set default, Set comms, volume and mute), <b>Rules</b> (auto-apply), <b>Settings</b>. The X button hides it to the tray; Quit lives in the tray menu.</p>
+</div>
+<div>
+<div class="win" aria-label="Mock-up of the Presets page">
+  <div class="wt"><span>Greg Audio Configurator</span><span>— ▢ ✕</span></div>
+  <div class="wb">
+    <div class="wn"><span class="on">Presets</span><span>Devices</span><span>Rules</span><span>Settings</span></div>
+    <div class="wl">
+      <div class="tile on" style="--c:#1f9d6b"><i style="background:#1f9d6b"></i><b>Gaming</b><small>Ctrl+Alt+1</small></div>
+      <div class="tile"><i style="background:#2f6fdf"></i><b>Meetings</b><small>Ctrl+Alt+2</small></div>
+      <div class="tile"><i style="background:#f08a24"></i><b>Music</b><small>Ctrl+Alt+3</small></div>
+      <div class="tile"><i style="background:#e0533d"></i><b>TV / HDMI</b><small>Ctrl+Alt+4</small></div>
+      <span class="small">+ New preset</span>
+    </div>
+    <div class="we">
+      <b style="font-size:17px">Gaming</b>
+      <div class="slot"><b>Output · volume 40%</b><ol><li class="gone">Headset (Bluetooth)</li><li>Headset (USB Wireless)</li><li>Speakers (Realtek)</li></ol></div>
+      <div class="slot"><b>Input · volume 75%</b><ol><li>Desk Microphone</li></ol></div>
+      <div class="slot"><b>Communications</b>Same as default</div>
+      <span class="small">Struck-through device: not connected, so the next one is used.</span>
+    </div>
+  </div>
+</div>
+<p class="small" style="margin-top:8px">Mock-up with sample names. The real window follows your light or dark theme.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band alt" id="architecture"><div class="wrap">
+<h2>Three threads keep switching instant, even with the window hidden</h2>
+<p>A hidden egui window stops redrawing, so tray clicks and hotkeys must not depend on it. Tray and hotkeys get their own thread with a Win32 message loop, and all audio work happens on one service thread. The window only displays state and sends commands.</p>
+<div class="arch" style="margin-top:20px">
+  <div class="lane"><h3>Shell thread</h3><span class="small">Win32 message loop</span>
+    <ul><li>Tray icon, badge and tooltip (<code>tray-icon</code>)</li><li>Right-click menu (<code>muda</code>)</li><li>Global hotkeys (<code>global-hotkey</code>)</li><li>Single-instance signal, Explorer restart</li></ul></div>
+  <div class="flow"><span class="r">commands</span><span class="l">snapshot</span></div>
+  <div class="lane core"><h3>Audio service thread</h3><span class="small">owns all COM objects</span>
+    <ul><li>Device list, defaults, volumes</li><li>Preset engine: fallbacks, apply, active-preset detection</li><li>Rules engine: device connected or removed</li><li>Config store (JSON, atomic save)</li><li>Toast and sound cue</li></ul></div>
+  <div class="flow"><span class="l">commands</span><span class="r">snapshot</span></div>
+  <div class="lane"><h3>UI thread</h3><span class="small">eframe / egui</span>
+    <ul><li>Flyout mode (borderless, above tray)</li><li>Full window: Presets, Devices, Rules, Settings</li><li>Repaints only when the snapshot changes</li></ul></div>
+  <div class="os"><b>Windows</b><span>MMDevice API (enumerate)</span><span>IPolicyConfig (set default)</span><span>IAudioEndpointVolume</span><span>IMMNotificationClient (plug events)</span><span>Toast notifications</span><span>PlaySound</span><span>HKCU Run key</span></div>
+</div>
+</div></section>
+
+<section class="band" id="tech"><div class="wrap">
+<h2>Technical breakdown</h2>
+<h3 style="margin:6px 0 10px">Windows APIs</h3>
+<div class="tw"><table class="stack">
+<thead><tr><th>Need</th><th>API</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>List devices</td><td><code>IMMDeviceEnumerator::EnumAudioEndpoints</code></td><td>Render and capture; states Active, Disabled, Unplugged. Names from <code>PKEY_Device_FriendlyName</code>.</td></tr>
+<tr><td>Read defaults</td><td><code>GetDefaultAudioEndpoint(flow, role)</code></td><td>Roles: <code>eConsole</code> and <code>eMultimedia</code> = "Default device", <code>eCommunications</code> = "Default communication device".</td></tr>
+<tr><td>Set defaults</td><td><code>IPolicyConfig::SetDefaultEndpoint</code></td><td>Undocumented but used since Windows 7 by SoundSwitch, EarTrumpet and NirCmd. No admin rights needed. Isolated in one file.</td></tr>
+<tr><td>Volume, mute</td><td><code>IAudioEndpointVolume</code></td><td>Scalar 0–1. Our own changes carry an event GUID so we can ignore their echoes.</td></tr>
+<tr><td>Plug events</td><td><code>IMMNotificationClient</code></td><td>Added, removed, state and default changes. Callbacks only queue a message; no COM calls inside them.</td></tr>
+<tr><td>Toasts</td><td><code>Windows.UI.Notifications</code></td><td>A portable app needs an AppUserModelID registered under <code>HKCU\Software\Classes\AppUserModelId</code>; done at first run.</td></tr>
+<tr><td>Sound cue</td><td><code>PlaySoundW</code> (SND_MEMORY, SND_ASYNC)</td><td>Short embedded chime, played about 120 ms after the switch so it comes from the new device.</td></tr>
+<tr><td>Autostart</td><td><code>HKCU\…\CurrentVersion\Run</code></td><td>Also reads Task Manager's StartupApproved state so the checkbox tells the truth.</td></tr>
+</tbody></table></div>
+
+<h3 style="margin:28px 0 10px">Crates (kept to a minimum for size and build time)</h3>
+<div class="tw"><table class="stack">
+<thead><tr><th>Crate</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>windows</code></td><td>Core Audio COM, Win32 (registry, mutex, PlaySound, DWM), WinRT toasts.</td></tr>
+<tr><td><code>eframe</code> / <code>egui</code></td><td>Window and UI, with the lighter <code>glow</code> (OpenGL) renderer rather than wgpu.</td></tr>
+<tr><td><code>tray-icon</code> + <code>muda</code></td><td>Tray icon, click events and native menu.</td></tr>
+<tr><td><code>global-hotkey</code></td><td>System-wide hotkeys through RegisterHotKey.</td></tr>
+<tr><td><code>serde</code> + <code>serde_json</code></td><td>Config file.</td></tr>
+<tr><td><code>log</code></td><td>Logging to a small rotating file (writer written in-house, no extra crate).</td></tr>
+<tr><td><code>winresource</code> (build only)</td><td>Embeds icon, version info and the app manifest (per-monitor DPI, common controls 6).</td></tr>
+</tbody></table></div>
+
+<div class="two" style="margin-top:28px">
+<div>
+<div class="cp"><h3>Config file</h3><button type="button" id="cpb" data-t="cfg">Copy</button></div>
+<pre id="cfg">{
+  "version": 1,
+  "presets": [{
+    "id": "p_7f3a",
+    "name": "Gaming",
+    "color": "#1f9d6b",
+    "hotkey": "Ctrl+Alt+1",
+    "in_cycle": true,
+    "output": {
+      "devices": [
+        { "id": "{0.0.0.00000000}.{9c1e…}", "name": "Headset (Bluetooth)" },
+        { "id": "{0.0.0.00000000}.{41aa…}", "name": "Headset (USB Wireless)" }
+      ],
+      "volume": 0.40, "mute": false
+    },
+    "input":       { "devices": [{ "id": "{0.0.1.00000000}.{77b2…}", "name": "Desk Microphone" }], "volume": 0.75 },
+    "comm_output": "same_as_default",
+    "comm_input":  "same_as_default"
+  }],
+  "rules": [
+    { "when": "connected", "device": { "name": "Headset (USB Wireless)" }, "apply": "p_7f3a" }
+  ],
+  "settings": { "autostart": true, "toast": true, "sound_cue": true,
+                "next_hotkey": "Ctrl+Alt+0", "prev_hotkey": "Ctrl+Alt+9" }
+}</pre>
+<p class="small" style="margin-top:8px">Devices are matched by Windows' endpoint id first, then by name, so a driver reinstall that changes the id doesn't break a preset. Unknown fields are kept on save, leaving room for per-app routes later.</p>
+</div>
+<div>
+<h3 style="margin-bottom:10px">How a preset is applied</h3>
+<ol style="padding-left:20px;margin:0">
+<li>Take the latest device snapshot; it is already in memory, so nothing is enumerated on the hot path.</li>
+<li>For each slot, pick the first listed device that is Active. Record any fallback or missing slot.</li>
+<li>Skip slots whose device is already the default; this saves time and avoids extra Windows events.</li>
+<li>Set output (console + multimedia), then input, then the communications roles: the same device, or the slot's own list.</li>
+<li>Apply each slot's volume and mute if the preset sets them.</li>
+<li>Mark the preset active, update the tray badge and tooltip, show one toast (it replaces the previous one), play the chime.</li>
+<li>Log the time taken. Target: under 50 ms.</li>
+</ol>
+<p style="margin-top:14px">The <b>active preset</b> is worked out from the current defaults, not remembered. If you change devices in Windows' own Sound settings, the tray shows "Custom" or whichever preset now matches.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band alt" id="steps"><div class="wrap">
+<h2>Implementation plan: 15 steps, each ending in something you can check</h2>
+<p class="muted">Each step is committed and pushed separately, so you can follow progress on GitHub.</p>
+<div class="steps">
+
+<article class="step"><h3>Toolchain and GitHub account</h3><p class="muted" style="margin:2px 0 0">Get a working Rust build and the right GitHub identity.</p>
+<ul>
+<li>Install Rust with <code>winget install Rustlang.Rustup</code>, toolchain <code>stable-x86_64-pc-windows-msvc</code>, plus <code>clippy</code> and <code>rustfmt</code>. Rust isn't installed yet; the MSVC C++ tools already are (Visual Studio 2022 and 2026 found).</li>
+<li>GitHub: you run <code>gh auth login</code> and sign in as <b>gregsotolov</b> in your browser; I can't type passwords for you. Then <code>gh auth switch -u gregsotolov</code>. Your ultimate-greg login stays as it is.</li>
+<li>Set the git name and email for this repository only, using the commit email you pick in open decision 2.</li>
+</ul>
+<p class="done"><b>Done when:</b> <code>cargo --version</code> works and <code>gh auth status</code> shows gregsotolov as active.</p></article>
+
+<article class="step"><h3>Repository scaffold</h3><p class="muted" style="margin:2px 0 0">An empty app that builds, with the public repo in place.</p>
+<ul>
+<li><code>cargo new</code>; package <code>greg-audio-configurator</code>, exe named <code>GregAudioConfigurator.exe</code>. <code>#![windows_subsystem = "windows"]</code> so no console window appears.</li>
+<li>Release profile for size and speed: <code>lto = "fat"</code>, <code>codegen-units = 1</code>, <code>panic = "abort"</code>, <code>strip = true</code>, <code>opt-level = 3</code>.</li>
+<li><code>build.rs</code> with <code>winresource</code>: multi-size .ico (16 to 256 px), version info, manifest with per-monitor-v2 DPI and common controls 6.</li>
+<li>README, MIT LICENSE, .gitignore, CHANGELOG, and this plan as <code>docs/plan.html</code>.</li>
+<li>CI in <code>.github/workflows/ci.yml</code> on windows-latest: fmt check, clippy with warnings as errors, tests, release build, exe uploaded as a build artifact (not a Release).</li>
+<li><code>gh repo create gregsotolov/greg-audio-configurator --public --source . --push</code>, with description and topics.</li>
+</ul>
+<p class="done"><b>Done when:</b> the public repo exists, CI is green, and the exe opens an empty window.</p></article>
+
+<article class="step"><h3>Audio core: list and switch devices</h3><p class="muted" style="margin:2px 0 0">The heart of the app, tested on your real hardware first.</p>
+<ul>
+<li><code>audio/com.rs</code>: a guard that initializes COM (multithreaded) and uninitializes it on drop.</li>
+<li><code>audio/devices.rs</code>: enumerate render and capture endpoints in Active, Disabled and Unplugged states; read id, friendly name, adapter name, flow and state; read the default for each role.</li>
+<li><code>audio/policy_config.rs</code>: declare <code>IPolicyConfig</code> (IID <code>f8679f50-850a-41cf-9c72-430f290290c8</code>, class <code>870af99c-171d-4f9e-af0d-e63df40c2bc9</code>) with its full method table in order, and call <code>SetDefaultEndpoint</code> for each role.</li>
+<li><code>audio/volume.rs</code>: get and set volume and mute through <code>IAudioEndpointVolume</code>.</li>
+<li>A hidden debug mode: <code>--list</code> and <code>--set-default &lt;id&gt;</code>, printing timings.</li>
+</ul>
+<p class="done"><b>Done when:</b> <code>--list</code> matches Windows' Sound settings, and switching shows up there within about 50 ms without admin rights.</p></article>
+
+<article class="step"><h3>Device change notifications</h3><p class="muted" style="margin:2px 0 0">Know immediately when something is plugged in or removed.</p>
+<ul>
+<li>Implement <code>IMMNotificationClient</code> with the <code>windows</code> crate's <code>#[implement]</code> macro: added, removed, state changed, default changed, and name changed.</li>
+<li>Callbacks run on a Windows thread and only queue an event; the service re-reads devices. Calling COM inside a callback can deadlock, so it isn't done.</li>
+<li>Bursts (a USB headset fires several events) are merged over 250 ms into one refresh.</li>
+<li>Volume callbacks on the current default output and input, so sliders follow the keyboard volume keys.</li>
+</ul>
+<p class="done"><b>Done when:</b> plugging and unplugging a headset logs exactly one updated device list each time.</p></article>
+
+<article class="step"><h3>Config and preset model</h3><p class="muted" style="margin:2px 0 0">Presets that survive restarts, crashes and future versions.</p>
+<ul>
+<li>Rust types for Config, Preset, Slot, DeviceRef, Rule and Settings, matching the JSON shown above.</li>
+<li>Stored at <code>%APPDATA%\GregAudioConfigurator\config.json</code>. If a <code>config.json</code> sits next to the exe, that one is used (fully portable mode).</li>
+<li>Safe saves: write a temp file, then swap it in; keep the previous file as <code>config.json.bak</code>.</li>
+<li>Version number and migrations; unknown fields kept, so later versions (per-app routing) don't lose data.</li>
+<li>First run: create a "Current setup" preset from your present defaults, and turn autostart on.</li>
+</ul>
+<p class="done"><b>Done when:</b> unit tests pass for save and load round trips, migration, and a corrupted file (falls back to the backup with a warning).</p></article>
+
+<article class="step"><h3>Preset engine</h3><p class="muted" style="margin:2px 0 0">Fallbacks, applying presets, and knowing which one is active.</p>
+<ul>
+<li>The audio calls sit behind a small <code>AudioBackend</code> trait, so the engine can be tested with fake devices.</li>
+<li>Resolve each slot to its first Active device; apply in the order described above; skip what is already set.</li>
+<li>An apply report (applied, fallbacks used, missing) feeds the toast text: "Gaming · Headset (USB Wireless) instead of Bluetooth".</li>
+<li>Active-preset detection after every default change; "Custom" when nothing matches.</li>
+<li>Next and previous cycle over presets marked "in cycle", skipping presets with nothing connected.</li>
+</ul>
+<p class="done"><b>Done when:</b> tests cover fallback order, all devices missing, applying twice, and cycling.</p></article>
+
+<article class="step"><h3>Background audio service</h3><p class="muted" style="margin:2px 0 0">One owner for all audio work, so the UI never waits.</p>
+<ul>
+<li>A service thread receives commands: apply preset, next or previous, set default, set volume or mute, refresh, config changed, shut down.</li>
+<li>It publishes a snapshot (devices, defaults, volumes, active preset, last report) behind a read-write lock with a change counter.</li>
+<li>On each change it wakes the UI (<code>request_repaint</code>) and the shell thread (tray badge and tooltip).</li>
+</ul>
+<p class="done"><b>Done when:</b> an apply from any source is logged under 50 ms and the UI never blocks.</p></article>
+
+<article class="step"><h3>Tray icon and global hotkeys</h3><p class="muted" style="margin:2px 0 0">The switching you'll use every day.</p>
+<ul>
+<li>Shell thread with its own message loop, owning the tray icon, menu and hotkey manager.</li>
+<li>Clicks: left toggles the flyout, right opens the menu, middle-click and double-click go to the next preset.</li>
+<li>Icon: a speaker glyph with a coloured dot for the active preset, drawn in code at 16, 24 and 32 px and cached; it adapts to light and dark taskbars. Tooltip names the preset.</li>
+<li>Hotkeys: one optional hotkey per preset, plus next and previous. Proposed defaults are in open decision 3. Conflicts are reported, not silently ignored.</li>
+<li>When Explorer restarts, the tray icon is added again.</li>
+</ul>
+<p class="done"><b>Done when:</b> all click types and hotkeys work, including while a full-screen game has focus.</p></article>
+
+<article class="step"><h3>Window shell</h3><p class="muted" style="margin:2px 0 0">One window with two modes: flyout and full.</p>
+<ul>
+<li>eframe with the glow renderer. The window is created once at launch, hidden if started with <code>--minimized</code>, then shown and hidden as needed, which is why opening it is instant.</li>
+<li>Flyout mode: borderless, about 360 × 460, rounded corners through DWM, placed above the tray icon on whichever monitor holds the taskbar, hidden on focus loss or Esc.</li>
+<li>Full mode: normal window, about 880 × 600, resizable, remembers size and position. The X button hides it.</li>
+<li>The theme follows Windows live, and tiles pick up your Windows accent colour. Text uses Segoe UI Variable, loaded from the system rather than bundled.</li>
+<li>Showing from the shell thread goes through the window handle directly (<code>ShowWindow</code>, <code>SetForegroundWindow</code>), working around winit not redrawing hidden windows.</li>
+</ul>
+<p class="done"><b>Done when:</b> the flyout appears within 100 ms of a click, in the right place, at 100%, 150% and 200% scaling.</p></article>
+
+<article class="step"><h3>Screens</h3><p class="muted" style="margin:2px 0 0">Flyout, Presets, Devices, Rules and Settings.</p>
+<ul>
+<li><b>Flyout:</b> active preset, tiles in two columns (click applies), output and input pickers with volume and mute, links to the configurator and settings.</li>
+<li><b>Presets:</b> reorderable tile list; editor with name, colour, "in cycle", hotkey recorder (press the keys, Esc cancels, Backspace clears), and four slots, each set to Don't change, a device list (add, remove, move up or down; disconnected devices greyed) or Same as default (comms only), with optional volume and mute. Buttons for Apply now, Capture current setup, Duplicate and Delete with Undo. Edits save automatically.</li>
+<li><b>Devices:</b> playback and recording groups, each row with name, adapter, state, Default and Comms badges, volume, mute, Set default and Set comms. Option to show disabled and disconnected devices.</li>
+<li><b>Rules:</b> "When [device] is [connected or disconnected], apply [preset]", each with an on/off switch, plus "On startup, apply [preset or nothing]".</li>
+<li><b>Settings:</b> start with Windows, toasts, sound cue, next and previous hotkeys, open config folder, export and import presets, version and GitHub link.</li>
+</ul>
+<p class="done"><b>Done when:</b> every screen works by keyboard, in light and dark, at all three scaling levels.</p></article>
+
+<article class="step"><h3>Toast, sound cue and tray badge</h3><p class="muted" style="margin:2px 0 0">The three confirmations you picked.</p>
+<ul>
+<li>Toast: register the app's id and icon once under HKCU, then show through the WinRT toast API. A shared tag means rapid switching replaces the toast instead of stacking.</li>
+<li>Sound cue: a short chime of about 20 KB embedded in the exe, played asynchronously on the new default output.</li>
+<li>Toast and chime can each be turned off in Settings.</li>
+</ul>
+<p class="done"><b>Done when:</b> one hotkey press gives one toast, a chime from the new device, and a new badge colour.</p></article>
+
+<article class="step"><h3>Auto-apply rules</h3><p class="muted" style="margin:2px 0 0">Plug in the headset and Gaming applies itself.</p>
+<ul>
+<li>Evaluated on the merged device events. Connected means a device became Active (plugged in, re-enabled, Bluetooth connected); disconnected means it stopped being Active.</li>
+<li>Loop guards: ignore events within 1 s of our own switch; each rule fires at most once per 3 s per device; when several rules match, the lowest in the list wins.</li>
+<li>Note for Bluetooth headsets: they appear as two devices (Stereo and Hands-Free), and a rule targets one of them.</li>
+</ul>
+<p class="done"><b>Done when:</b> plugging the headset applies its preset within about 1 s and unplugging applies the other one.</p></article>
+
+<article class="step"><h3>Windows integration</h3><p class="muted" style="margin:2px 0 0">Behaving like a well-mannered tray app.</p>
+<ul>
+<li>Single instance: a named mutex. Launching a second time opens the first instance's window, then exits.</li>
+<li>Command line: <code>--apply "Gaming"</code>, <code>--next</code>, <code>--minimized</code>. Commands go to the running instance through a named pipe, so desktop shortcuts or a Stream Deck can trigger presets.</li>
+<li>Autostart via the HKCU Run key, on at first run. The path is refreshed on each launch, so moving the portable exe doesn't break it.</li>
+<li>A rotating log file capped at 1 MB in the config folder. Crashes are written to the log and shown in a message box.</li>
+</ul>
+<p class="done"><b>Done when:</b> a second launch brings the window forward, and after a reboot the app is in the tray without the window opening.</p></article>
+
+<article class="step"><h3>Performance and hardening</h3><p class="muted" style="margin:2px 0 0">Proving the targets at the top of this page.</p>
+<ul>
+<li>Measure launch-to-tray time, apply time, idle CPU over 10 minutes, idle memory with the window hidden, and exe size. Results go in the README.</li>
+<li>Test with a USB headset, a Bluetooth headset, HDMI or DisplayPort monitor audio, a disabled device, a device removed mid-preset, sleep and resume, an Explorer restart, a scaling change, a theme switch, a taskbar on the second monitor, 30 presets, and a corrupted config.</li>
+<li>Final clippy pass and unit tests for the engine, config and rules.</li>
+</ul>
+<p class="done"><b>Done when:</b> every target is met, or the gap is explained with a fix proposed.</p></article>
+
+<article class="step"><h3>Documentation and v0.1.0</h3><p class="muted" style="margin:2px 0 0">Ready for you to use day to day.</p>
+<ul>
+<li>README with screenshots, a short GIF, hotkeys, config location, and a FAQ: the SmartScreen warning for an unsigned exe, and how to remove the app completely.</li>
+<li>Tag <code>v0.1.0</code> and build the release exe. Whether it is also attached to a GitHub Release is open decision 5.</li>
+<li>Backlog issues opened on GitHub: per-app routing, code signing, installer, winget.</li>
+</ul>
+<p class="done"><b>Done when:</b> you can download or build the exe, run it, and switch presets from tray, hotkey and window.</p></article>
+
+</div>
+</div></section>
+
+<section class="band" id="repo"><div class="wrap two">
+<div>
+<h2>Repository layout</h2>
+<p>Small modules, one job each. Everything that touches undocumented Windows interfaces sits in <code>audio/policy_config.rs</code>, so a future Windows change is a one-file fix.</p>
+</div>
+<pre>greg-audio-configurator/
+├─ Cargo.toml          build.rs
+├─ assets/             icon.ico  chime.wav
+├─ docs/plan.html
+├─ src/
+│  ├─ main.rs          startup, single instance, CLI
+│  ├─ app.rs           threads and wiring
+│  ├─ audio/           com, devices, policy_config,
+│  │                   volume, notify
+│  ├─ engine/          preset, rules, active
+│  ├─ config.rs        load, save, migrate
+│  ├─ shell/           tray, menu, hotkeys, icon
+│  ├─ ui/              flyout, presets, devices,
+│  │                   rules, settings, theme
+│  └─ platform/        autostart, toast, sound, pipe
+├─ .github/workflows/ci.yml
+├─ README.md  LICENSE  CHANGELOG.md</pre>
+</div></section>
+
+<section class="band alt" id="risks"><div class="wrap">
+<h2>Risks, and what is done about each</h2>
+<div class="tw"><table class="stack">
+<thead><tr><th>Risk</th><th>Likelihood</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A Windows update changes <code>IPolicyConfig</code></td><td>Low; stable since Windows 7, still used by major tools</td><td>Kept in one file; an error toast if setting a default fails; tested on your Windows 11 26H2.</td></tr>
+<tr><td>Hidden egui window ignores events</td><td>Known winit behaviour</td><td>Tray and hotkeys on their own thread; window shown through its handle.</td></tr>
+<tr><td>Memory above 40 MB because of the OpenGL context</td><td>Medium</td><td>Measured in step 13. Fallback: a tray-only process (about 5 MB) that starts the window process on demand.</td></tr>
+<tr><td>Hotkey already used by another app</td><td>Medium</td><td>Reported in Settings with a prompt to choose another.</td></tr>
+<tr><td>Toasts not showing for a portable app</td><td>Low</td><td>AppUserModelID registered under HKCU at first run; the tray tooltip still confirms if toasts are off.</td></tr>
+<tr><td>SmartScreen warns about an unsigned exe</td><td>Certain at first</td><td>Explained in the README; code signing is on the backlog.</td></tr>
+<tr><td>Bluetooth headsets showing two devices</td><td>Certain</td><td>The device list shows both; fallback lists and rules make the choice explicit.</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="open"><div class="wrap">
+<h2>Five decisions before I start</h2>
+<p class="muted">My recommendation comes first in each. Reply with your choices, or just "approved" to take all five recommendations.</p>
+<ol class="ol">
+<li><b>Left-click behaviour.</b> Recommended: the custom flyout shown above, with tiles and sliders. Alternative: a plain native menu, which is simpler and fully Windows-looking but has no sliders.</li>
+<li><b>Commit email.</b> Your Gmail address would be visible in every public commit. Recommended: your GitHub private noreply address (<code>ID+gregsotolov@users.noreply.github.com</code>, shown in GitHub's email settings). Alternative: gregsotolov@gmail.com.</li>
+<li><b>Default hotkeys.</b> Recommended: <kbd>Ctrl+Alt+1</kbd> to <kbd>Ctrl+Alt+8</kbd> for the first eight presets, <kbd>Ctrl+Alt+0</kbd> next, <kbd>Ctrl+Alt+9</kbd> previous. All can be changed. Alternative: no defaults; you assign them.</li>
+<li><b>Repository name.</b> Recommended: <code>greg-audio-configurator</code>. Alternative: <code>GregAudioConfigurator</code>.</li>
+<li><b>Publishing v0.1.0.</b> Recommended: attach the exe to a GitHub Release by hand with <code>gh release create</code>, so people can download it without building. Alternative: source only; build it yourself.</li>
+</ol>
+</div></section>
+
+<footer class="band alt"><div class="wrap"><p class="small">Greg Audio Configurator · plan drafted December 2026 · MIT licensed · to live in the repository as <code>docs/plan.html</code></p></div></footer>
+
+<script>
+{
+  const b = document.getElementById('cpb');
+  b.addEventListener('click', async () => {
+    const t = document.getElementById(b.dataset.t).textContent;
+    try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; }
+    catch (e) { b.textContent = 'Copy failed'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+  });
+  for (const tb of document.querySelectorAll('table.stack')) {
+    const heads = [...tb.querySelectorAll('thead th')].map(h => h.textContent);
+    for (const tr of tb.querySelectorAll('tbody tr')) [...tr.cells].forEach((c, i) => { c.dataset.l = heads[i] || ''; });
+  }
+}
+</script>
+</body>
+</html>

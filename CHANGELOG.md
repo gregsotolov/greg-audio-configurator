@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- Presets for default output, input and communications devices, with volume and mute,
+  and ordered backup devices for when the first choice isn't connected.
+- Tray icon with a quick switcher flyout, menu, middle-click and double-click cycling, and
+  a coloured badge for the active preset.
+- Global hotkeys per preset, plus next and previous preset.
+- Live device list with set default, set communications, volume and mute.
+- Rules that apply a preset when a device connects or disconnects, and an optional
+  preset on startup.
+- Windows notification and chime when a preset is applied.
+- Start with Windows (on by default), light and dark theme, portable mode.
+- Command line: `--apply`, `--next`, `--prev`, `--flyout`, `--show`, `--minimized`, `--list`.

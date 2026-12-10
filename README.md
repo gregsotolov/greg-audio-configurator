@@ -1,0 +1,119 @@
+# Greg Audio Configurator
+
+A small, fast Windows 11 tray app for switching your default speakers, microphone and
+communication devices with **presets**: one click on the tray icon, one hotkey, or
+automatically when you plug a device in.
+
+- **Presets** remember your output, input and communications devices, with optional
+  volume and mute for each. Every slot takes an ordered list of devices, so if your
+  headset isn't connected the next device in the list is used instead.
+- **Quick switcher.** Left-click the tray icon for a flyout with your presets and the
+  current output and input, with volume sliders.
+- **Hotkeys.** Give each preset its own hotkey (by default `Ctrl+Alt+1` to `Ctrl+Alt+8`).
+  `Ctrl+Alt+0` moves to the next preset and `Ctrl+Alt+9` to the previous one. They work in
+  every app, including full-screen games.
+- **Tray icon.** Middle-click or double-click to cycle presets. A coloured dot on the icon
+  shows the active preset, and the tooltip names it.
+- **Rules.** "When my headset connects, apply Gaming; when it disconnects, apply
+  Speakers." You can also apply a preset when the app starts.
+- **Live device list** with Set default, Set communications, volume and mute for every
+  device.
+- **Confirmation** through a Windows notification and a short chime on the new output.
+  Both can be turned off.
+- Follows Windows' light or dark theme and your accent colour.
+- One portable `.exe`, with no installer and no runtime to install.
+
+## Performance
+
+Measured on Windows 11 with 35 audio endpoints, release build:
+
+| | |
+|---|---|
+| Launch to tray icon | about 60 ms |
+| Applying a preset | 1 to 40 ms (roles that are already set are skipped) |
+| Memory in the tray | about 3 MB private (15 MB working set) |
+| CPU while idle | 0 (no polling; everything is event driven) |
+| Exe size | about 5.6 MB |
+
+The window is created only when you open it, and released 90 seconds after you close
+it. That keeps the graphics driver, which can take 80 MB or more, out of memory while
+the app sits in the tray. Opening the window when it was released takes about a quarter
+of a second; reopening within 90 seconds is instant.
+
+## Install
+
+1. Build it (below) or download `GregAudioConfigurator.exe` from the Releases page.
+2. Put it anywhere, for example `%LOCALAPPDATA%\Programs\GregAudioConfigurator\`, and run it.
+3. On first run it creates a **Current setup** preset from the devices you're using now,
+   and sets itself to start with Windows. You can turn that off in Settings or in the tray
+   menu.
+
+Windows SmartScreen may warn about an unsigned app the first time. Choose **More info**,
+then **Run anyway**.
+
+## Use
+
+| Action | Result |
+|---|---|
+| Left-click the tray icon | Quick switcher (or the menu, if you choose that in Settings) |
+| Right-click the tray icon | Menu: presets, next preset, open, start with Windows, quit |
+| Middle-click or double-click | Next preset |
+| A preset's hotkey | Apply that preset |
+| `Ctrl+Alt+0` / `Ctrl+Alt+9` | Next / previous preset |
+
+Closing the window hides it to the tray. Quit from the tray menu.
+
+### Command line
+
+```
+GregAudioConfigurator.exe --apply "Gaming"
+GregAudioConfigurator.exe --next
+GregAudioConfigurator.exe --prev
+GregAudioConfigurator.exe --flyout
+GregAudioConfigurator.exe --show [presets|devices|rules|settings]
+GregAudioConfigurator.exe --minimized
+GregAudioConfigurator.exe --list
+```
+
+When the app is already running, these commands are passed to it, so they work well for
+desktop shortcuts or a Stream Deck. `--list` prints every audio device and its id.
+
+## Where settings live
+
+`%APPDATA%\GregAudioConfigurator\config.json` holds your presets, rules and settings,
+next to a backup (`config.json.bak`) and a log (`log.txt`). For a fully portable setup,
+put a `config.json` next to the exe; the app then uses that folder instead.
+
+To remove the app completely: untick **Start with Windows**, quit, delete the exe and the
+`%APPDATA%\GregAudioConfigurator` folder.
+
+## Build
+
+Requires Rust (stable, MSVC toolchain) and the Visual Studio C++ build tools.
+
+```
+cargo build --release
+```
+
+The exe is `target\release\GregAudioConfigurator.exe`. `cargo test` runs the unit tests
+for the preset engine, rules, config and hotkey parsing.
+
+## How it works
+
+- **Rust** with [egui](https://github.com/emilk/egui) (through eframe, OpenGL renderer) for
+  the window, [tray-icon](https://github.com/tauri-apps/tray-icon) for the tray, and
+  [global-hotkey](https://github.com/tauri-apps/global-hotkey) for hotkeys.
+- Devices, volumes and change notifications use Windows Core Audio through Microsoft's
+  [`windows`](https://github.com/microsoft/windows-rs) crate.
+- Changing the default device uses `IPolicyConfig`, the interface Windows' own Sound
+  settings use. It is undocumented but has been stable since Windows 7, and tools such as
+  SoundSwitch and EarTrumpet rely on it. It lives in a single file,
+  `src/audio/policy_config.rs`.
+- Three threads: an audio service that owns all COM objects and the config, a shell
+  thread for the tray icon and hotkeys, and the UI. Switching never waits on the window.
+
+The original build plan is in [`docs/plan.html`](docs/plan.html).
+
+## License
+
+[MIT](LICENSE)

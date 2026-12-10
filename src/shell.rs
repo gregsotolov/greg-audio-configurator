@@ -210,12 +210,10 @@ impl Shell {
             TrayIconEvent::Click { button: MouseButton::Middle, button_state: MouseButtonState::Up, .. } => {
                 self.svc.send(Cmd::Cycle(1));
             }
-            TrayIconEvent::DoubleClick { button: MouseButton::Left, rect, .. } => {
+            TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => {
+                // The second click's button-up would toggle the flyout again; skip it.
                 self.suppress_next_up = true;
-                self.svc.send(Cmd::Cycle(1));
-                if self.svc.snapshot().config.settings.left_click == LeftClick::Flyout {
-                    self.link.send(UiCmd::ShowFlyout(Some(anchor(&rect))));
-                }
+                self.link.send(UiCmd::ShowFull);
             }
             _ => {}
         }

@@ -31,7 +31,11 @@ impl App {
             ui.label("Left-clicking the tray icon");
             ui.radio_value(&mut cfg.settings.left_click, LeftClick::Flyout, "Opens the quick switcher");
             ui.radio_value(&mut cfg.settings.left_click, LeftClick::Menu, "Opens the menu");
-            widgets::muted(ui, p, "Middle-click or double-click the tray icon to move to the next preset.");
+            widgets::muted(
+                ui,
+                p,
+                "Middle-click the tray icon to move to the next preset. Double-click it to open this window.",
+            );
         });
         ui.add_space(8.0);
 

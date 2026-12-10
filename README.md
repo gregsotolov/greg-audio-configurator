@@ -12,7 +12,7 @@ automatically when you plug a device in.
 - **Hotkeys.** Give each preset its own hotkey (by default `Ctrl+Alt+1` to `Ctrl+Alt+8`).
   `Ctrl+Alt+0` moves to the next preset and `Ctrl+Alt+9` to the previous one. They work in
   every app, including full-screen games.
-- **Tray icon.** Middle-click or double-click to cycle presets. A coloured dot on the icon
+- **Tray icon.** Middle-click to cycle presets; double-click to open the main window. A coloured dot on the icon
   shows the active preset, and the tooltip names it.
 - **Rules.** "When my headset connects, apply Gaming; when it disconnects, apply
   Speakers." You can also apply a preset when the app starts.
@@ -74,7 +74,8 @@ then **Run anyway**.
 |---|---|
 | Left-click the tray icon | Quick switcher (or the menu, if you choose that in Settings) |
 | Right-click the tray icon | Menu: presets, next preset, open, start with Windows, quit |
-| Middle-click or double-click | Next preset |
+| Double-click the tray icon | Open the main window |
+| Middle-click the tray icon | Next preset |
 | A preset's hotkey | Apply that preset |
 | `Ctrl+Alt+0` / `Ctrl+Alt+9` | Next / previous preset |
 

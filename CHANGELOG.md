@@ -6,6 +6,8 @@
   even when it isn't the default.
 - Command line: `--test-sound <device id>` does the same; `--quit` closes the running app.
 - `scripts\install.ps1` now closes a running copy before updating it.
+- Double-clicking the tray icon opens the main window. Middle-click still moves to the
+  next preset.
 
 ## 0.1.1
 

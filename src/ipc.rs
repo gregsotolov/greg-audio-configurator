@@ -42,6 +42,7 @@ pub enum FromUi {
     },
     SetConfig(Box<Config>),
     TestFeedback,
+    TestDevice(String),
     SuspendHotkeys(bool),
     /// The window process is exiting; these requests arrived too late and need a new one.
     Closed(Vec<UiCmd>),
@@ -223,6 +224,7 @@ fn reader(
             FromUi::SetMute { id, mute } => svc.send(Cmd::SetMute { id, mute }),
             FromUi::SetConfig(c) => svc.send(Cmd::SetConfig(c)),
             FromUi::TestFeedback => svc.send(Cmd::TestFeedback),
+            FromUi::TestDevice(id) => svc.send(Cmd::TestDevice(id)),
             FromUi::SuspendHotkeys(s) => shell.send(ShellCmd::SuspendHotkeys(s)),
             FromUi::Closed(pending) => {
                 leftover = pending;
@@ -281,6 +283,7 @@ pub fn remote_service(link: Arc<UiLink>) -> (Service, ShellLink, Sender<FromUi>)
                         Cmd::SetMute { id, mute } => FromUi::SetMute { id, mute },
                         Cmd::SetConfig(c) => FromUi::SetConfig(c),
                         Cmd::TestFeedback => FromUi::TestFeedback,
+                        Cmd::TestDevice(id) => FromUi::TestDevice(id),
                         _ => continue,
                     };
                     let _ = out.send(msg);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Devices page: a play button on each playback device sounds the chime on that device,
+  even when it isn't the default.
+- Command line: `--test-sound <device id>` does the same; `--quit` closes the running app.
+- `scripts\install.ps1` now closes a running copy before updating it.
+
 ## 0.1.1
 
 - Adds a Start menu shortcut so the app can be found by searching (Settings: Show in the

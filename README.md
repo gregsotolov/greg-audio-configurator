@@ -17,7 +17,7 @@ automatically when you plug a device in.
 - **Rules.** "When my headset connects, apply Gaming; when it disconnects, apply
   Speakers." You can also apply a preset when the app starts.
 - **Live device list** with Set default, Set communications, volume and mute for every
-  device.
+  device, and a play button that sounds a test chime on that device.
 - **Confirmation** through a Windows notification and a short chime on the new output.
   Both can be turned off.
 - Follows Windows' light or dark theme and your accent colour.
@@ -47,7 +47,8 @@ reopening it within 90 seconds is instant.
 1. Build it (below) or download `GregAudioConfigurator.exe` from the Releases page.
 2. Run `.\scripts\install.ps1` (or `.\scripts\install.ps1 -Source path\to\GregAudioConfigurator.exe`
    for a download). It copies the exe to `%LOCALAPPDATA%\Programs\GregAudioConfigurator\`
-   and starts it in the tray. You can also put the exe anywhere and run it yourself.
+   and starts it in the tray, closing a running copy first, so the same command updates it.
+   You can also put the exe anywhere and run it yourself.
 3. On first run it creates a **Current setup** preset from the devices you're using now.
 
 From then on it stays available:
@@ -89,6 +90,8 @@ GregAudioConfigurator.exe --flyout
 GregAudioConfigurator.exe --show [presets|devices|rules|settings]
 GregAudioConfigurator.exe --minimized
 GregAudioConfigurator.exe --list
+GregAudioConfigurator.exe --test-sound "<device id from --list>"
+GregAudioConfigurator.exe --quit
 ```
 
 When the app is already running, these commands are passed to it, so they work well for

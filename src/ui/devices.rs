@@ -1,6 +1,6 @@
 //! Devices page: every playback and recording device, updated live.
 
-use super::theme::{Pal, semibold};
+use super::theme::{Pal, icon, semibold};
 use super::{App, widgets};
 use crate::audio::{Device, Flow, Role};
 use crate::config::Config;
@@ -18,7 +18,7 @@ impl App {
         widgets::muted(
             ui,
             p,
-            "Updates as you plug devices in. Default is what apps use; Communications is what calling apps use.",
+            "Updates as you plug devices in. Default is what apps use; Communications is what calling apps use. The play button sounds a chime on that device.",
         );
         ui.add_space(4.0);
         for (flow, title) in [(Flow::Output, "Playback"), (Flow::Input, "Recording")] {
@@ -48,7 +48,7 @@ impl App {
         let is_default = snap.defaults.get(d.flow, Role::Default) == Some(d.id.as_str());
         let is_comm = snap.defaults.get(d.flow, Role::Communications) == Some(d.id.as_str());
         let total = ui.available_width();
-        let controls = if d.active() { 470.0 } else { 0.0 };
+        let controls = if d.active() { 510.0 } else { 0.0 };
         ui.horizontal(|ui| {
             ui.set_min_height(44.0);
             ui.vertical(|ui| {
@@ -101,6 +101,13 @@ impl App {
                 }
                 if let Some(m) = mute {
                     self.svc.send(Cmd::SetMute { id: d.id.clone(), mute: m });
+                }
+                if d.flow == Flow::Output {
+                    if widgets::icon_button(ui, p, icon::PLAY, "Play a test chime on this device").clicked() {
+                        self.svc.send(Cmd::TestDevice(d.id.clone()));
+                    }
+                } else {
+                    ui.add_space(32.0); // keeps the columns lined up with the playback rows
                 }
             });
         });

@@ -30,7 +30,9 @@ Usage: GregAudioConfigurator.exe [options]
   --show [page]       Open the window, optionally on a page:
                       presets, devices, rules or settings
   --flyout            Open the quick switcher
+  --quit              Quit the running app
   --list              Print audio devices and their ids, then exit
+  --test-sound <id>   Play the chime on one output device (ids from --list)
   --help              Show this help
 
 When the app is already running, these are passed to it.";
@@ -44,7 +46,9 @@ struct Args {
     show: bool,
     page: Option<String>,
     flyout: bool,
+    quit: bool,
     list: bool,
+    test_sound: Option<String>,
     help: bool,
 }
 
@@ -66,7 +70,9 @@ fn parse_args() -> Args {
                 }
             }
             "--flyout" => a.flyout = true,
+            "--quit" => a.quit = true,
             "--list" => a.list = true,
+            "--test-sound" => a.test_sound = it.next(),
             "--help" | "-h" | "/?" => a.help = true,
             _ => {}
         }
@@ -76,7 +82,9 @@ fn parse_args() -> Args {
 
 /// The command a second launch forwards to the running instance.
 fn forward_message(a: &Args) -> String {
-    if let Some(name) = &a.apply {
+    if a.quit {
+        "quit".into()
+    } else if let Some(name) = &a.apply {
         format!("apply:{name}")
     } else if a.next {
         "next".into()
@@ -130,6 +138,15 @@ fn main() {
         list_devices();
         return;
     }
+    if let Some(id) = &args.test_sound {
+        platform::attach_console();
+        let t = Instant::now();
+        match platform::sound::play_on(id) {
+            Ok(()) => println!("\nPlayed the chime on {id} ({:.0} ms)", t.elapsed().as_secs_f64() * 1000.0),
+            Err(e) => println!("\nCould not play on {id}: {e}"),
+        }
+        return;
+    }
     if std::env::args().any(|a| a == "--ui-host") {
         run_window_process();
         return;
@@ -141,6 +158,9 @@ fn main() {
         }
         return;
     };
+    if args.quit {
+        return; // nothing running to quit
+    }
 
     let dir = config::config_dir();
     logger::init(&dir, "");
@@ -183,6 +203,8 @@ fn main() {
                 svc.send(Cmd::Cycle(1));
             } else if msg == "prev" {
                 svc.send(Cmd::Cycle(-1));
+            } else if msg == "quit" {
+                link.send(UiCmd::Quit);
             } else if msg == "flyout" {
                 link.send(UiCmd::ShowFlyout(None));
             } else if let Some(page) = msg.strip_prefix("show:") {

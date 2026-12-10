@@ -28,12 +28,24 @@ pub enum Cmd {
     Apply(String, Source),
     ApplyByName(String),
     Cycle(i32),
-    SetDefault { id: String, flow: Flow, role: Role },
-    SetVolume { id: String, volume: f32 },
-    SetMute { id: String, mute: bool },
+    SetDefault {
+        id: String,
+        flow: Flow,
+        role: Role,
+    },
+    SetVolume {
+        id: String,
+        volume: f32,
+    },
+    SetMute {
+        id: String,
+        mute: bool,
+    },
     SetConfig(Box<Config>),
     Audio(AudioEvent),
     TestFeedback,
+    /// Play the chime on one output device.
+    TestDevice(String),
     Shutdown,
 }
 
@@ -329,6 +341,7 @@ impl State {
                     note: None,
                 });
             }
+            Cmd::TestDevice(id) => platform::sound::play_chime_on(&id),
             Cmd::Shutdown => {}
         }
     }
